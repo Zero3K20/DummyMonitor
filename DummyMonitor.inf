@@ -29,7 +29,7 @@ AddService=DummyMonitor,0x00000002,DummyMonitor_Service
 [DummyMonitor_Service]
 DisplayName=%ServiceDescription%
 ServiceType=1
-StartType=1
+StartType=3
 ErrorControl=0
 LoadOrderGroup=Video
 ServiceBinary=%12%\DummyMonitor.sys
