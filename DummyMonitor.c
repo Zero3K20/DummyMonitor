@@ -6,8 +6,11 @@
  */
 
 #include <miniport.h>
+#include <ntddk.h>
 #include <ntddvdeo.h>
 #include <video.h>
+#include <devioctl.h>
+#include <dderror.h>
 
 #define DM_MODE_COUNT                 2
 #define DM_MAX_WIDTH                  1920
@@ -120,13 +123,16 @@ DmGetVideoChildDescriptor(
     }
 
     /* Index zero is reserved for an ACPI-enumerated child. */
-    if (ChildEnumInfo->ChildIndex == 0 ||
-        ChildEnumInfo->ChildIndex > 1) {
+    if (ChildEnumInfo->ChildIndex == 0) {
+        return VIDEO_ENUM_INVALID_DEVICE;
+    }
+
+    if (ChildEnumInfo->ChildIndex > 1) {
         return VIDEO_ENUM_NO_MORE_DEVICES;
     }
 
     Edid = ChildDescriptor;
-    RtlCopyMemory(Edid, g_EdidBase, DM_EDID_SIZE);
+    VideoPortMoveMemory(Edid, (PVOID)g_EdidBase, DM_EDID_SIZE);
     Checksum = 0;
     for (Index = 0; Index < DM_EDID_SIZE - 1; ++Index) {
         Checksum = (UCHAR)(Checksum + Edid[Index]);
@@ -161,7 +167,6 @@ DmFindAdapter(
     }
 
     *Again = FALSE;
-    ConfigInfo->NumAccessRanges = 0;
     DeviceExtension = (PDM_DEVICE_EXTENSION)HwDeviceExtension;
 
     if (DeviceExtension->FrameBuffer != NULL) {
@@ -184,7 +189,7 @@ DmFindAdapter(
         return DM_ERROR_NOT_ENOUGH_MEMORY;
     }
 
-    RtlZeroMemory(DeviceExtension->FrameBuffer, DM_FRAMEBUFFER_SIZE);
+    VideoPortZeroMemory(DeviceExtension->FrameBuffer, DM_FRAMEBUFFER_SIZE);
     DeviceExtension->FrameBufferPhysicalAddress =
         MmGetPhysicalAddress(DeviceExtension->FrameBuffer);
 
@@ -206,7 +211,7 @@ DmFillModeInformation(
     PVIDEO_MODE_INFORMATION ModeInformation
     )
 {
-    RtlZeroMemory(ModeInformation, sizeof(VIDEO_MODE_INFORMATION));
+    VideoPortZeroMemory(ModeInformation, sizeof(VIDEO_MODE_INFORMATION));
     ModeInformation->Length = sizeof(VIDEO_MODE_INFORMATION);
     ModeInformation->ModeIndex = ModeIndex;
     ModeInformation->VisScreenWidth = g_Modes[ModeIndex].Width;
@@ -404,15 +409,15 @@ DmStartIo(
     return TRUE;
 }
 
-NTSTATUS
+ULONG
 DriverEntry(
-    PDRIVER_OBJECT DriverObject,
-    PUNICODE_STRING RegistryPath
+    PVOID Context1,
+    PVOID Context2
     )
 {
     VIDEO_HW_INITIALIZATION_DATA HwInitializationData;
 
-    RtlZeroMemory(&HwInitializationData, sizeof(HwInitializationData));
+    VideoPortZeroMemory(&HwInitializationData, sizeof(HwInitializationData));
     HwInitializationData.HwInitDataSize = sizeof(HwInitializationData);
     HwInitializationData.HwDeviceExtensionSize =
         sizeof(DM_DEVICE_EXTENSION);
@@ -424,8 +429,8 @@ DriverEntry(
     HwInitializationData.AllowEarlyEnumeration = TRUE;
 
     return VideoPortInitialize(
-        DriverObject,
-        RegistryPath,
+        Context1,
+        Context2,
         &HwInitializationData,
         NULL);
 }
