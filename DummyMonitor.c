@@ -25,6 +25,7 @@
 #define DM_ERROR_NOT_ENOUGH_MEMORY    8
 #define DM_ERROR_INVALID_PARAMETER    87
 #define DM_ERROR_INSUFFICIENT_BUFFER  122
+#define DM_ERROR_DEVICE_REINITIALIZATION_NEEDED 1164
 
 typedef struct _DM_MODE {
     ULONG Width;
@@ -95,6 +96,20 @@ DmStartIo(
     PVIDEO_REQUEST_PACKET RequestPacket
     );
 
+static VP_STATUS
+DmSetPowerState(
+    PVOID HwDeviceExtension,
+    ULONG HwId,
+    PVIDEO_POWER_MANAGEMENT VideoPowerControl
+    );
+
+static VP_STATUS
+DmGetPowerState(
+    PVOID HwDeviceExtension,
+    ULONG HwId,
+    PVIDEO_POWER_MANAGEMENT VideoPowerControl
+    );
+
 static VOID
 DmFillModeInformation(
     ULONG ModeIndex,
@@ -161,7 +176,9 @@ DmFindAdapter(
     UNREFERENCED_PARAMETER(HwContext);
     UNREFERENCED_PARAMETER(ArgumentString);
 
+    DmLog("FindAdapter entered", 0);
     if (HwDeviceExtension == NULL || ConfigInfo == NULL || Again == NULL) {
+        DmLog("FindAdapter invalid parameters", DM_ERROR_INVALID_PARAMETER);
         return DM_ERROR_INVALID_PARAMETER;
     }
 
@@ -169,6 +186,7 @@ DmFindAdapter(
     DeviceExtension = (PDM_DEVICE_EXTENSION)HwDeviceExtension;
 
     if (DeviceExtension->FrameBuffer != NULL) {
+        DmLog("FindAdapter framebuffer already allocated", 0);
         return DM_NO_ERROR;
     }
 
@@ -176,12 +194,14 @@ DmFindAdapter(
         DmAllocateFrameBuffer(DM_FRAMEBUFFER_SIZE, &PhysicalAddress);
 
     if (DeviceExtension->FrameBuffer == NULL) {
+        DmLog("Framebuffer allocation failed, bytes", DM_FRAMEBUFFER_SIZE);
         return DM_ERROR_NOT_ENOUGH_MEMORY;
     }
 
     VideoPortZeroMemory(DeviceExtension->FrameBuffer, DM_FRAMEBUFFER_SIZE);
     DeviceExtension->FrameBufferPhysicalAddress.QuadPart = PhysicalAddress;
 
+    DmLog("FindAdapter succeeded", 0);
     return DM_NO_ERROR;
 }
 
@@ -191,7 +211,41 @@ DmInitialize(
     )
 {
     UNREFERENCED_PARAMETER(HwDeviceExtension);
+    DmLog("Initialize entered", 0);
     return TRUE;
+}
+
+static VP_STATUS
+DmSetPowerState(
+    PVOID HwDeviceExtension,
+    ULONG HwId,
+    PVIDEO_POWER_MANAGEMENT VideoPowerControl
+    )
+{
+    UNREFERENCED_PARAMETER(HwDeviceExtension);
+    UNREFERENCED_PARAMETER(HwId);
+    UNREFERENCED_PARAMETER(VideoPowerControl);
+
+    return DM_NO_ERROR;
+}
+
+static VP_STATUS
+DmGetPowerState(
+    PVOID HwDeviceExtension,
+    ULONG HwId,
+    PVIDEO_POWER_MANAGEMENT VideoPowerControl
+    )
+{
+    UNREFERENCED_PARAMETER(HwDeviceExtension);
+
+    if ((HwId != DISPLAY_ADAPTER_HW_ID && HwId != 1) ||
+        VideoPowerControl == NULL ||
+        VideoPowerControl->PowerState < VideoPowerOn ||
+        VideoPowerControl->PowerState > VideoPowerHibernate) {
+        return DM_ERROR_DEVICE_REINITIALIZATION_NEEDED;
+    }
+
+    return DM_NO_ERROR;
 }
 
 static VOID
@@ -344,6 +398,7 @@ DmStartIo(
             &InIoSpace,
             &VideoMemoryInformation->VideoRamBase);
         if (Status != DM_NO_ERROR) {
+            DmLog("MapVideoMemory failed", Status);
             break;
         }
 
@@ -405,7 +460,9 @@ DriverEntry(
     )
 {
     VIDEO_HW_INITIALIZATION_DATA HwInitializationData;
+    ULONG Status;
 
+    DmLog("DriverEntry entered", 0);
     VideoPortZeroMemory(&HwInitializationData, sizeof(HwInitializationData));
     HwInitializationData.HwInitDataSize = sizeof(HwInitializationData);
     HwInitializationData.HwDeviceExtensionSize =
@@ -413,13 +470,17 @@ DriverEntry(
     HwInitializationData.HwFindAdapter = DmFindAdapter;
     HwInitializationData.HwInitialize = DmInitialize;
     HwInitializationData.HwStartIO = DmStartIo;
+    HwInitializationData.HwSetPowerState = DmSetPowerState;
+    HwInitializationData.HwGetPowerState = DmGetPowerState;
     HwInitializationData.HwGetVideoChildDescriptor =
         DmGetVideoChildDescriptor;
     HwInitializationData.AllowEarlyEnumeration = TRUE;
 
-    return VideoPortInitialize(
+    Status = VideoPortInitialize(
         Context1,
         Context2,
         &HwInitializationData,
         NULL);
+    DmLog("VideoPortInitialize returned", Status);
+    return Status;
 }

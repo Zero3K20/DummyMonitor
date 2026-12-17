@@ -43,6 +43,27 @@ the driver does not transmit pixels to a host application. The largest mode
 requires a 7.91 MiB contiguous physical allocation, which can fail if the
 guest cannot provide a sufficiently large contiguous range.
 
+## Diagnosing startup failures
+
+The miniport emits `DummyMonitor:` kernel debug messages in both checked and
+free builds. To capture them on Windows 7, attach a kernel debugger before
+loading the driver. Enable error-level IHVVIDEO messages by setting the
+`IHVVIDEO` DWORD to `1` under
+`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Debug Print Filter`
+and rebooting, or by entering `ed nt!Kd_IHVVIDEO_Mask 1` in an attached
+kernel debugger before loading the driver. Restore the previous filter setting
+after collecting the log.
+
+Record the `DriverEntry` and `VideoPortInitialize` messages and the hexadecimal
+return value, along with any `FindAdapter`, framebuffer allocation, and
+`Initialize` messages. Code 37 means that driver initialization failed; the
+return value and last message help identify where. An allocation failure is
+reported separately and may instead prevent the adapter from starting.
+If there are no messages, check that debug output is being captured and that
+the installed, signed `.sys` is the newly built version. Also inspect the
+System event log and `%windir%\inf\setupapi.dev.log` for loading, installation,
+and signing errors; absence of output alone does not identify the cause.
+
 ## Attribution
 
 This project adapts the purpose of the MIT-licensed
