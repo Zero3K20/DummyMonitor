@@ -76,6 +76,20 @@ DmGetVideoChildDescriptor(
     );
 
 static VP_STATUS
+DmGetPowerState(
+    PVOID HwDeviceExtension,
+    ULONG HwId,
+    PVIDEO_POWER_MANAGEMENT VideoPowerControl
+    );
+
+static VP_STATUS
+DmSetPowerState(
+    PVOID HwDeviceExtension,
+    ULONG HwId,
+    PVIDEO_POWER_MANAGEMENT VideoPowerControl
+    );
+
+static VP_STATUS
 DmFindAdapter(
     PVOID HwDeviceExtension,
     PVOID HwContext,
@@ -118,9 +132,16 @@ DmGetVideoChildDescriptor(
     UNREFERENCED_PARAMETER(HwDeviceExtension);
 
     if (ChildEnumInfo == NULL || ChildType == NULL ||
-        ChildDescriptor == NULL || UId == NULL || Unused == NULL ||
-        ChildEnumInfo->ChildDescriptorSize < DM_EDID_SIZE) {
+        UId == NULL || Unused == NULL) {
         return VIDEO_ENUM_NO_MORE_DEVICES;
+    }
+
+    *Unused = 0;
+
+    if (ChildEnumInfo->ChildIndex == DISPLAY_ADAPTER_HW_ID) {
+        *ChildType = VideoChip;
+        *UId = DISPLAY_ADAPTER_HW_ID;
+        return VIDEO_ENUM_MORE_DEVICES;
     }
 
     /* Index zero is reserved for an ACPI-enumerated child. */
@@ -128,7 +149,8 @@ DmGetVideoChildDescriptor(
         return VIDEO_ENUM_INVALID_DEVICE;
     }
 
-    if (ChildEnumInfo->ChildIndex > 1) {
+    if (ChildEnumInfo->ChildIndex != 1 || ChildDescriptor == NULL ||
+        ChildEnumInfo->ChildDescriptorSize < DM_EDID_SIZE) {
         return VIDEO_ENUM_NO_MORE_DEVICES;
     }
 
@@ -142,8 +164,35 @@ DmGetVideoChildDescriptor(
 
     *ChildType = Monitor;
     *UId = ChildEnumInfo->ChildIndex;
-    *Unused = 0;
     return VIDEO_ENUM_MORE_DEVICES;
+}
+
+static VP_STATUS
+DmGetPowerState(
+    PVOID HwDeviceExtension,
+    ULONG HwId,
+    PVIDEO_POWER_MANAGEMENT VideoPowerControl
+    )
+{
+    UNREFERENCED_PARAMETER(HwDeviceExtension);
+    UNREFERENCED_PARAMETER(HwId);
+    UNREFERENCED_PARAMETER(VideoPowerControl);
+
+    return DM_NO_ERROR;
+}
+
+static VP_STATUS
+DmSetPowerState(
+    PVOID HwDeviceExtension,
+    ULONG HwId,
+    PVIDEO_POWER_MANAGEMENT VideoPowerControl
+    )
+{
+    UNREFERENCED_PARAMETER(HwDeviceExtension);
+    UNREFERENCED_PARAMETER(HwId);
+    UNREFERENCED_PARAMETER(VideoPowerControl);
+
+    return DM_NO_ERROR;
 }
 
 static VP_STATUS
@@ -413,6 +462,8 @@ DriverEntry(
     HwInitializationData.HwFindAdapter = DmFindAdapter;
     HwInitializationData.HwInitialize = DmInitialize;
     HwInitializationData.HwStartIO = DmStartIo;
+    HwInitializationData.HwGetPowerState = DmGetPowerState;
+    HwInitializationData.HwSetPowerState = DmSetPowerState;
     HwInitializationData.HwGetVideoChildDescriptor =
         DmGetVideoChildDescriptor;
     HwInitializationData.AllowEarlyEnumeration = TRUE;

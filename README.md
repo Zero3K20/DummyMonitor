@@ -33,20 +33,21 @@ configured for test signing.
 
 ## Install and limitations
 
-On Windows 7 x64, use the x64 DevCon utility from the WDK in an elevated
-command prompt to create the root-enumerated adapter and install the signed
-package (with `DummyMonitor.sys` and `DummyMonitor.cat` alongside the INF):
+On Windows 7 x64, use Device Manager's **Add Legacy Hardware** wizard to
+create the root-enumerated adapter from the signed INF package (with
+`DummyMonitor.sys` and `DummyMonitor.cat` alongside the INF). Alternatively,
+use the x64 DevCon utility from the WDK in an elevated command prompt:
 
 ```text
 devcon install "%CD%\DummyMonitor.inf" "ROOT\DUMMYDISPLAY"
 ```
 
-Run this command from the package directory. It creates a new device each
-time, so do not repeat it to update an existing adapter. Restart if prompted.
-Check Device Manager for **Dummy Headless Display Adapter** under Display
-adapters and its monitor under Monitors. Adding the INF with
-`pnputil -i -a DummyMonitor.inf` alone does not create the root device, so
-there is no adapter to enumerate the monitor.
+Run the DevCon command from the package directory. It creates a new device
+each time, so do not repeat it to update an existing adapter. Restart if
+prompted. Check Device Manager for **Dummy Headless Display Adapter** under
+Display adapters and its monitor under Monitors. Adding the INF with
+`pnputil -i -a DummyMonitor.inf` alone stages the package but does not create
+the root device.
 
 XPDM is not supported by Windows 8 or later.
 
