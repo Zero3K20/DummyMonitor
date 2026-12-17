@@ -14,7 +14,8 @@ system RAM and is mapped using `VideoPortMapMemory`. No Bochs `0x1CE/0x1CF`
 registers, PCI IDs, bus resources, or physical display hardware are used.
 The EDID advertises 1920 × 1080 as the preferred timing and 1280 × 720 as an
 alternate timing. The built-in Windows `framebuf.dll` is selected as the
-XPDM display driver.
+XPDM display driver. If the driver cannot allocate enough contiguous memory
+for 1920 × 1080, it falls back to advertising only the 1280 × 720 mode.
 
 ## Build
 
@@ -41,7 +42,8 @@ This is a minimal legacy video miniport, not a WDDM driver or a host-side
 framebuffer transport. Its software framebuffer is internal to the guest;
 the driver does not transmit pixels to a host application. The largest mode
 requires a 7.91 MiB contiguous physical allocation, which can fail if the
-guest cannot provide a sufficiently large contiguous range.
+guest cannot provide a sufficiently large contiguous range. In that case,
+the driver retries with a 1280 × 720 framebuffer and advertises only that mode.
 
 ## Attribution
 

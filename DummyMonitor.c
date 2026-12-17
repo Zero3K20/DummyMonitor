@@ -35,6 +35,9 @@ typedef struct _DM_MODE {
 typedef struct _DM_DEVICE_EXTENSION {
     PVOID FrameBuffer;
     PHYSICAL_ADDRESS FrameBufferPhysicalAddress;
+    ULONG FrameBufferSize;
+    ULONG FirstMode;
+    ULONG ModeCount;
     ULONG CurrentMode;
 } DM_DEVICE_EXTENSION, *PDM_DEVICE_EXTENSION;
 
@@ -97,6 +100,7 @@ DmStartIo(
 
 static VOID
 DmFillModeInformation(
+    PDM_DEVICE_EXTENSION DeviceExtension,
     ULONG ModeIndex,
     PVIDEO_MODE_INFORMATION ModeInformation
     );
@@ -172,14 +176,31 @@ DmFindAdapter(
         return DM_NO_ERROR;
     }
 
+    DeviceExtension->FirstMode = 0;
+    DeviceExtension->ModeCount = DM_MODE_COUNT;
+    DeviceExtension->FrameBufferSize = DM_FRAMEBUFFER_SIZE;
     DeviceExtension->FrameBuffer =
         DmAllocateFrameBuffer(DM_FRAMEBUFFER_SIZE, &PhysicalAddress);
 
     if (DeviceExtension->FrameBuffer == NULL) {
-        return DM_ERROR_NOT_ENOUGH_MEMORY;
+        DeviceExtension->FirstMode = DM_MODE_COUNT - 1;
+        DeviceExtension->ModeCount = 1;
+        DeviceExtension->FrameBufferSize =
+            g_Modes[DeviceExtension->FirstMode].Stride *
+            g_Modes[DeviceExtension->FirstMode].Height;
+        DeviceExtension->FrameBuffer =
+            DmAllocateFrameBuffer(
+                DeviceExtension->FrameBufferSize,
+                &PhysicalAddress);
+
+        if (DeviceExtension->FrameBuffer == NULL) {
+            return DM_ERROR_NOT_ENOUGH_MEMORY;
+        }
     }
 
-    VideoPortZeroMemory(DeviceExtension->FrameBuffer, DM_FRAMEBUFFER_SIZE);
+    VideoPortZeroMemory(
+        DeviceExtension->FrameBuffer,
+        DeviceExtension->FrameBufferSize);
     DeviceExtension->FrameBufferPhysicalAddress.QuadPart = PhysicalAddress;
 
     return DM_NO_ERROR;
@@ -196,16 +217,20 @@ DmInitialize(
 
 static VOID
 DmFillModeInformation(
+    PDM_DEVICE_EXTENSION DeviceExtension,
     ULONG ModeIndex,
     PVIDEO_MODE_INFORMATION ModeInformation
     )
 {
+    ULONG SupportedModeIndex;
+
+    SupportedModeIndex = DeviceExtension->FirstMode + ModeIndex;
     VideoPortZeroMemory(ModeInformation, sizeof(VIDEO_MODE_INFORMATION));
     ModeInformation->Length = sizeof(VIDEO_MODE_INFORMATION);
     ModeInformation->ModeIndex = ModeIndex;
-    ModeInformation->VisScreenWidth = g_Modes[ModeIndex].Width;
-    ModeInformation->VisScreenHeight = g_Modes[ModeIndex].Height;
-    ModeInformation->ScreenStride = g_Modes[ModeIndex].Stride;
+    ModeInformation->VisScreenWidth = g_Modes[SupportedModeIndex].Width;
+    ModeInformation->VisScreenHeight = g_Modes[SupportedModeIndex].Height;
+    ModeInformation->ScreenStride = g_Modes[SupportedModeIndex].Stride;
     ModeInformation->NumberOfPlanes = 1;
     ModeInformation->BitsPerPlane = 32;
     ModeInformation->Frequency = 60;
@@ -218,8 +243,10 @@ DmFillModeInformation(
     ModeInformation->GreenMask = 0x0000FF00;
     ModeInformation->BlueMask = 0x000000FF;
     ModeInformation->AttributeFlags = VIDEO_MODE_COLOR | VIDEO_MODE_GRAPHICS;
-    ModeInformation->VideoMemoryBitmapWidth = g_Modes[ModeIndex].Width;
-    ModeInformation->VideoMemoryBitmapHeight = g_Modes[ModeIndex].Height;
+    ModeInformation->VideoMemoryBitmapWidth =
+        g_Modes[SupportedModeIndex].Width;
+    ModeInformation->VideoMemoryBitmapHeight =
+        g_Modes[SupportedModeIndex].Height;
 }
 
 static BOOLEAN
@@ -238,6 +265,7 @@ DmStartIo(
     ULONG Index;
     ULONG Length;
     ULONG InIoSpace;
+    ULONG SupportedModeIndex;
     VP_STATUS Status;
 
     if (RequestPacket == NULL || RequestPacket->StatusBlock == NULL) {
@@ -257,7 +285,7 @@ DmStartIo(
         }
 
         NumModes = (PVIDEO_NUM_MODES)RequestPacket->OutputBuffer;
-        NumModes->NumModes = DM_MODE_COUNT;
+        NumModes->NumModes = DeviceExtension->ModeCount;
         NumModes->ModeInformationLength = sizeof(VIDEO_MODE_INFORMATION);
         Information = sizeof(VIDEO_NUM_MODES);
         Status = DM_NO_ERROR;
@@ -266,17 +294,21 @@ DmStartIo(
     case IOCTL_VIDEO_QUERY_AVAIL_MODES:
         if (RequestPacket->OutputBuffer == NULL ||
             RequestPacket->OutputBufferLength <
-                DM_MODE_COUNT * sizeof(VIDEO_MODE_INFORMATION)) {
+                DeviceExtension->ModeCount * sizeof(VIDEO_MODE_INFORMATION)) {
             Status = DM_ERROR_INSUFFICIENT_BUFFER;
             break;
         }
 
         ModeInformation =
             (PVIDEO_MODE_INFORMATION)RequestPacket->OutputBuffer;
-        for (Index = 0; Index < DM_MODE_COUNT; ++Index) {
-            DmFillModeInformation(Index, &ModeInformation[Index]);
+        for (Index = 0; Index < DeviceExtension->ModeCount; ++Index) {
+            DmFillModeInformation(
+                DeviceExtension,
+                Index,
+                &ModeInformation[Index]);
         }
-        Information = DM_MODE_COUNT * sizeof(VIDEO_MODE_INFORMATION);
+        Information =
+            DeviceExtension->ModeCount * sizeof(VIDEO_MODE_INFORMATION);
         Status = DM_NO_ERROR;
         break;
 
@@ -291,6 +323,7 @@ DmStartIo(
         ModeInformation =
             (PVIDEO_MODE_INFORMATION)RequestPacket->OutputBuffer;
         DmFillModeInformation(
+            DeviceExtension,
             DeviceExtension->CurrentMode,
             ModeInformation);
         Information = sizeof(VIDEO_MODE_INFORMATION);
@@ -305,7 +338,7 @@ DmStartIo(
         }
 
         Mode = (PVIDEO_MODE)RequestPacket->InputBuffer;
-        if (Mode->RequestedMode >= DM_MODE_COUNT) {
+        if (Mode->RequestedMode >= DeviceExtension->ModeCount) {
             Status = DM_ERROR_INVALID_PARAMETER;
             break;
         }
@@ -332,7 +365,9 @@ DmStartIo(
         VideoMemory = (PVIDEO_MEMORY)RequestPacket->InputBuffer;
         VideoMemoryInformation =
             (PVIDEO_MEMORY_INFORMATION)RequestPacket->OutputBuffer;
-        Length = DM_FRAMEBUFFER_SIZE;
+        SupportedModeIndex =
+            DeviceExtension->CurrentMode + DeviceExtension->FirstMode;
+        Length = DeviceExtension->FrameBufferSize;
         InIoSpace = 0;
         VideoMemoryInformation->VideoRamBase =
             VideoMemory->RequestedVirtualAddress;
@@ -348,9 +383,9 @@ DmStartIo(
         }
 
         if (VideoMemoryInformation->VideoRamBase == NULL ||
-            Length < g_Modes[DeviceExtension->CurrentMode].Stride *
-                g_Modes[DeviceExtension->CurrentMode].Height ||
-            Length > DM_FRAMEBUFFER_SIZE) {
+            Length < g_Modes[SupportedModeIndex].Stride *
+                g_Modes[SupportedModeIndex].Height ||
+            Length > DeviceExtension->FrameBufferSize) {
             if (VideoMemoryInformation->VideoRamBase != NULL) {
                 VideoPortUnmapMemory(
                     HwDeviceExtension,
@@ -365,8 +400,8 @@ DmStartIo(
         VideoMemoryInformation->FrameBufferBase =
             VideoMemoryInformation->VideoRamBase;
         VideoMemoryInformation->FrameBufferLength =
-            g_Modes[DeviceExtension->CurrentMode].Stride *
-            g_Modes[DeviceExtension->CurrentMode].Height;
+            g_Modes[SupportedModeIndex].Stride *
+            g_Modes[SupportedModeIndex].Height;
         Information = sizeof(VIDEO_MEMORY_INFORMATION);
         break;
 
