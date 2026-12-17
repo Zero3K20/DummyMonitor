@@ -1,7 +1,7 @@
 # DummyMonitor
 
 DummyMonitor is a minimal, headless XPDM video miniport for Windows 7 x64. It
-enumerates a root device (`ROOT\DUMMYDISPLAY`), exposes a static monitor EDID,
+binds to a root device (`ROOT\DUMMYDISPLAY`), exposes a static monitor EDID,
 and offers two fixed 32-bit, 60 Hz modes:
 
 | Resolution | Stride | Framebuffer |
@@ -33,9 +33,22 @@ configured for test signing.
 
 ## Install and limitations
 
-Install the signed package on Windows 7 x64 using Device Manager or
-`pnputil -i -a DummyMonitor.inf`; the root hardware ID is
-`ROOT\DUMMYDISPLAY`. XPDM is not supported by Windows 8 or later.
+On Windows 7 x64, use the x64 DevCon utility from the WDK in an elevated
+command prompt to create the root-enumerated adapter and install the signed
+package (with `DummyMonitor.sys` and `DummyMonitor.cat` alongside the INF):
+
+```text
+devcon install "%CD%\DummyMonitor.inf" "ROOT\DUMMYDISPLAY"
+```
+
+Run this command from the package directory. It creates a new device each
+time, so do not repeat it to update an existing adapter. Restart if prompted.
+Check Device Manager for **Dummy Headless Display Adapter** under Display
+adapters and its monitor under Monitors. Adding the INF with
+`pnputil -i -a DummyMonitor.inf` alone does not create the root device, so
+there is no adapter to enumerate the monitor.
+
+XPDM is not supported by Windows 8 or later.
 
 This is a minimal legacy video miniport, not a WDDM driver or a host-side
 framebuffer transport. Its software framebuffer is internal to the guest;
