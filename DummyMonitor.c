@@ -26,6 +26,10 @@
 #define DM_ERROR_INVALID_PARAMETER    87
 #define DM_ERROR_INSUFFICIENT_BUFFER  122
 
+#define DM_EVENT_FRAMEBUFFER_ALLOC    0xD001
+#define DM_EVENT_VIDEO_MEMORY_MAP     0xD002
+#define DM_EVENT_VIDEO_MEMORY_RANGE   0xD003
+
 typedef struct _DM_MODE {
     ULONG Width;
     ULONG Height;
@@ -64,6 +68,23 @@ static const UCHAR g_EdidBase[DM_EDID_SIZE] = {
     0x00, 0x00, 0x00,
     0x00, 0x00
 };
+
+static VOID
+DmLogError(
+    PVOID HwDeviceExtension,
+    PVIDEO_REQUEST_PACKET RequestPacket,
+    VP_STATUS ErrorCode,
+    ULONG UniqueId
+    )
+{
+    if (HwDeviceExtension != NULL) {
+        VideoPortLogError(
+            HwDeviceExtension,
+            RequestPacket,
+            ErrorCode,
+            UniqueId);
+    }
+}
 
 static VP_STATUS
 DmGetVideoChildDescriptor(
@@ -225,6 +246,11 @@ DmFindAdapter(
         DmAllocateFrameBuffer(DM_FRAMEBUFFER_SIZE, &PhysicalAddress);
 
     if (DeviceExtension->FrameBuffer == NULL) {
+        DmLogError(
+            HwDeviceExtension,
+            NULL,
+            DM_ERROR_NOT_ENOUGH_MEMORY,
+            DM_EVENT_FRAMEBUFFER_ALLOC);
         return DM_ERROR_NOT_ENOUGH_MEMORY;
     }
 
@@ -393,6 +419,11 @@ DmStartIo(
             &InIoSpace,
             &VideoMemoryInformation->VideoRamBase);
         if (Status != DM_NO_ERROR) {
+            DmLogError(
+                HwDeviceExtension,
+                RequestPacket,
+                Status,
+                DM_EVENT_VIDEO_MEMORY_MAP);
             break;
         }
 
@@ -407,6 +438,11 @@ DmStartIo(
                     0);
             }
             Status = DM_ERROR_INVALID_PARAMETER;
+            DmLogError(
+                HwDeviceExtension,
+                RequestPacket,
+                Status,
+                DM_EVENT_VIDEO_MEMORY_RANGE);
             break;
         }
 

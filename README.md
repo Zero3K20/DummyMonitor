@@ -51,6 +51,26 @@ the root device.
 
 XPDM is not supported by Windows 8 or later.
 
+## Diagnostics
+
+The miniport writes VideoPort error records to the System event log when
+framebuffer allocation or video-memory mapping fails. Each record uses one of
+these `UniqueId` values:
+
+| Identifier | Meaning |
+| ---: | --- |
+| `0xD001` | Framebuffer allocation failed |
+| `0xD002` | Video-memory mapping failed |
+| `0xD003` | VideoPort returned an invalid mapped range |
+
+These are failure reports, not informational trace messages. VideoPort's
+`VideoPortLogError` API is intended for errors and does not provide a supported
+informational event-log facility. It cannot report failures that prevent the
+miniport from being loaded or called, such as a PnP service-key problem
+(Device Manager Code 40); use `%SystemRoot%\inf\setupapi.dev.log` for device
+installation diagnostics. For verbose callback tracing while the driver is
+running, use a checked build with a kernel debugger.
+
 This is a minimal legacy video miniport, not a WDDM driver or a host-side
 framebuffer transport. Its software framebuffer is internal to the guest;
 the driver does not transmit pixels to a host application. The largest mode
