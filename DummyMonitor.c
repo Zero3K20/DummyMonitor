@@ -5,10 +5,9 @@
  * The adapter has no I/O ports, PCI configuration, or hardware resources.
  */
 
-#include <ntddk.h>
-#include <video.h>
+#include <miniport.h>
 #include <ntddvdeo.h>
-#include <videoport.h>
+#include <video.h>
 
 #define DM_MODE_COUNT                 2
 #define DM_MAX_WIDTH                  1920
