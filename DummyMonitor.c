@@ -6,11 +6,12 @@
  */
 
 #include <miniport.h>
-#include <ntddk.h>
 #include <ntddvdeo.h>
 #include <video.h>
 #include <devioctl.h>
 #include <dderror.h>
+
+#include "framebuffer.h"
 
 #define DM_MODE_COUNT                 2
 #define DM_MAX_WIDTH                  1920
@@ -155,9 +156,7 @@ DmFindAdapter(
     )
 {
     PDM_DEVICE_EXTENSION DeviceExtension;
-    PHYSICAL_ADDRESS LowestAddress;
-    PHYSICAL_ADDRESS HighestAddress;
-    PHYSICAL_ADDRESS BoundaryAddress;
+    unsigned __int64 PhysicalAddress;
 
     UNREFERENCED_PARAMETER(HwContext);
     UNREFERENCED_PARAMETER(ArgumentString);
@@ -173,25 +172,15 @@ DmFindAdapter(
         return DM_NO_ERROR;
     }
 
-    LowestAddress.QuadPart = 0;
-    HighestAddress.QuadPart = MAXLONGLONG;
-    BoundaryAddress.QuadPart = 0;
-
     DeviceExtension->FrameBuffer =
-        MmAllocateContiguousMemorySpecifyCache(
-            DM_FRAMEBUFFER_SIZE,
-            LowestAddress,
-            HighestAddress,
-            BoundaryAddress,
-            MmNonCached);
+        DmAllocateFrameBuffer(DM_FRAMEBUFFER_SIZE, &PhysicalAddress);
 
     if (DeviceExtension->FrameBuffer == NULL) {
         return DM_ERROR_NOT_ENOUGH_MEMORY;
     }
 
     VideoPortZeroMemory(DeviceExtension->FrameBuffer, DM_FRAMEBUFFER_SIZE);
-    DeviceExtension->FrameBufferPhysicalAddress =
-        MmGetPhysicalAddress(DeviceExtension->FrameBuffer);
+    DeviceExtension->FrameBufferPhysicalAddress.QuadPart = PhysicalAddress;
 
     return DM_NO_ERROR;
 }
