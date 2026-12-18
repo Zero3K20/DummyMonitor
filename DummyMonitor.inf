@@ -2,53 +2,57 @@
 Signature="$WINDOWS NT$"
 Class=Display
 ClassGuid={4D36E968-E325-11CE-BFC1-08002BE10318}
+ClassVer=2.0
 Provider=%Provider%
-DriverVer=12/17/2026,1.0.0.0
+DriverVer=12/18/2026,2.0.0.0
 CatalogFile=DummyMonitor.cat
 PnpLockdown=1
 
 [Manufacturer]
-%Provider%=DummyMonitorModels,NTamd64.6.1
+%Provider%=DummyMonitorModels,NTamd64.10.0...22000
 
-[DummyMonitorModels.NTamd64.6.1]
+[DummyMonitorModels.NTamd64.10.0...22000]
 %DeviceDescription%=DummyMonitor_Install,ROOT\DUMMYDISPLAY
 
-[DestinationDirs]
-DriverCopyFiles=12
-
 [DummyMonitor_Install]
-CopyFiles=DriverCopyFiles
+Include=WUDFRD.inf
+Needs=WUDFRD.NT
+CopyFiles=DummyMonitor.DriverCopy
 FeatureScore=0xF8
 
-[DriverCopyFiles]
-DummyMonitor.sys,,,0x100
+[DummyMonitor_Install.HW]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.HW
+AddReg=DummyMonitor.HardwareSettings
+
+[DummyMonitor.HardwareSettings]
+HKR,,UpperFilters,0x00010000,IndirectKmd
+HKR,WUDF,DeviceGroupId,0x00000000,DummyMonitorGroup
 
 [DummyMonitor_Install.Services]
-AddService=DummyMonitor,0x00000002,DummyMonitor_Service
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.Services
 
-[DummyMonitor_Service]
-DisplayName=%ServiceDescription%
-ServiceType=1
-StartType=1
-ErrorControl=0
-LoadOrderGroup=Video
-ServiceBinary=%12%\DummyMonitor.sys
+[DummyMonitor_Install.Wdf]
+UmdfService=DummyMonitor,DummyMonitor_Install
+UmdfServiceOrder=DummyMonitor
+UmdfKernelModeClientPolicy=AllowKernelModeClients
 
-[DummyMonitor_Install.SoftwareSettings]
-AddReg=DummyMonitor_DisplaySettings
+[DummyMonitor_Install]
+UmdfLibraryVersion=$UMDFVERSION$
+ServiceBinary=%12%\UMDF\DummyMonitor.dll
+UmdfExtensions=IddCx0104
 
-[DummyMonitor_DisplaySettings]
-HKR,,InstalledDisplayDrivers,0x00010000,framebuf
-HKR,,VgaCompatible,0x00010001,0
+[DestinationDirs]
+DummyMonitor.DriverCopy=12,UMDF
 
 [SourceDisksNames.amd64]
 1=%DiskDescription%,,,
 
 [SourceDisksFiles.amd64]
-DummyMonitor.sys=1
+DummyMonitor.dll=1
 
 [Strings]
 Provider="DummyMonitor project"
 DeviceDescription="Dummy Headless Display Adapter"
-ServiceDescription="DummyMonitor XPDM Miniport"
 DiskDescription="DummyMonitor Driver Package"

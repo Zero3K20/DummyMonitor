@@ -1,52 +1,41 @@
 # DummyMonitor
 
-DummyMonitor is a minimal, headless XPDM video miniport for Windows 7 x64. It
-enumerates a root device (`ROOT\DUMMYDISPLAY`), exposes a static monitor EDID,
-and offers two fixed 32-bit, 60 Hz modes:
+DummyMonitor is a minimal headless WDDM indirect display driver for Windows 11.
+It uses IddCx to create a virtual HDMI monitor with two fixed 32-bit, 60 Hz
+modes:
 
-| Resolution | Stride | Framebuffer |
-| --- | ---: | ---: |
-| 1920 × 1080 | 7680 bytes | 8,294,400 bytes |
-| 1280 × 720 | 5120 bytes | 3,686,400 bytes |
+| Resolution | Refresh |
+| --- | ---: |
+| 1920 × 1080 | 60 Hz |
+| 1280 × 720 | 60 Hz |
 
-The framebuffer is a physically contiguous, noncached allocation of guest
-system RAM and is mapped using `VideoPortMapMemory`. No Bochs `0x1CE/0x1CF`
-registers, PCI IDs, bus resources, or physical display hardware are used.
-The EDID advertises 1920 × 1080 as the preferred timing and 1280 × 720 as an
-alternate timing. The built-in Windows `framebuf.dll` is selected as the
-XPDM display driver.
+The driver is a UMDF 2 indirect display adapter. IddCx supplies the WDDM
+integration and render swap chain; DummyMonitor consumes and discards each
+presented frame. It therefore creates a usable display target for headless
+systems without requiring physical display hardware or a contiguous guest
+framebuffer.
 
 ## Build
 
-Use the **Windows 7.1 WDK Build Environment for x64** on a Windows build
-machine, change to this directory, and run:
+Open `DummyMonitor.vcxproj` with Visual Studio and the Windows 11 Driver Kit,
+then build the **x64 Release** configuration. The project targets Windows 11
+22H2 and later and produces:
+
+- `DummyMonitor.dll`
+- `DummyMonitor.inf`
+
+Create and sign the driver catalog before installation.
+
+## Install
+
+Install the signed package in an elevated prompt:
 
 ```text
-build -cZ
+pnputil /add-driver DummyMonitor.inf /install
 ```
 
-The resulting `DummyMonitor.sys` is in the WDK object output directory. The
-package INF targets `NTamd64.6.1`; create a catalog and sign the driver package
-with a certificate trusted by the target Windows 7 system before installation.
-Windows 7 x64 enforces kernel-mode driver-signing policy unless the system is
-configured for test signing.
-
-## Install and limitations
-
-Install the signed package on Windows 7 x64 using Device Manager or
-`pnputil -i -a DummyMonitor.inf`; the root hardware ID is
-`ROOT\DUMMYDISPLAY`. XPDM is not supported by Windows 8 or later.
-
-This is a minimal legacy video miniport, not a WDDM driver or a host-side
-framebuffer transport. Its software framebuffer is internal to the guest;
-the driver does not transmit pixels to a host application. The largest mode
-requires a 7.91 MiB contiguous physical allocation, which can fail if the
-guest cannot provide a sufficiently large contiguous range.
-
-## Attribution
-
-This project adapts the purpose of the MIT-licensed
-[Zero3K/boxvnt](https://github.com/Zero3K/boxvnt) project. The miniport in
-this repository is a clean implementation for a resource-free virtual
-adapter; it does not include the upstream Bochs/VirtualBox hardware routines.
-The upstream MIT notice is retained in [LICENSE](LICENSE).
+The package installs the root-enumerated `ROOT\DUMMYDISPLAY` device. Windows
+then discovers the static EDID and creates the virtual display. The driver
+supports display creation, mode selection, power transitions, and normal
+WDDM frame presentation. Presented pixels are intentionally discarded; this
+driver does not transport them to a host application.
