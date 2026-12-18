@@ -6,6 +6,7 @@
  */
 
 #include <miniport.h>
+#include <ntddk.h>
 #include <ntddvdeo.h>
 #include <video.h>
 #include <devioctl.h>
@@ -34,6 +35,7 @@ typedef struct _DM_MODE {
 
 typedef struct _DM_DEVICE_EXTENSION {
     PVOID FrameBuffer;
+    PMDL FrameBufferMdl;
     PHYSICAL_ADDRESS FrameBufferPhysicalAddress;
     ULONG CurrentMode;
 } DM_DEVICE_EXTENSION, *PDM_DEVICE_EXTENSION;
@@ -179,6 +181,19 @@ DmFindAdapter(
         return DM_ERROR_NOT_ENOUGH_MEMORY;
     }
 
+    DeviceExtension->FrameBufferMdl =
+        IoAllocateMdl(DeviceExtension->FrameBuffer,
+                      DM_FRAMEBUFFER_SIZE,
+                      FALSE,
+                      FALSE,
+                      NULL);
+    if (DeviceExtension->FrameBufferMdl == NULL) {
+        MmFreeContiguousMemory(DeviceExtension->FrameBuffer);
+        DeviceExtension->FrameBuffer = NULL;
+        return DM_ERROR_NOT_ENOUGH_MEMORY;
+    }
+
+    MmBuildMdlForNonPagedPool(DeviceExtension->FrameBufferMdl);
     VideoPortZeroMemory(DeviceExtension->FrameBuffer, DM_FRAMEBUFFER_SIZE);
     DeviceExtension->FrameBufferPhysicalAddress.QuadPart = PhysicalAddress;
 
@@ -234,10 +249,10 @@ DmStartIo(
     PVIDEO_MODE Mode;
     PVIDEO_MEMORY VideoMemory;
     PVIDEO_MEMORY_INFORMATION VideoMemoryInformation;
+    PVOID MappedAddress;
     ULONG Information;
     ULONG Index;
     ULONG Length;
-    ULONG InIoSpace;
     VP_STATUS Status;
 
     if (RequestPacket == NULL || RequestPacket->StatusBlock == NULL) {
@@ -333,34 +348,44 @@ DmStartIo(
         VideoMemoryInformation =
             (PVIDEO_MEMORY_INFORMATION)RequestPacket->OutputBuffer;
         Length = DM_FRAMEBUFFER_SIZE;
-        InIoSpace = 0;
-        VideoMemoryInformation->VideoRamBase =
-            VideoMemory->RequestedVirtualAddress;
+        if (VideoMemory->RequestedVirtualAddress == NULL) {
+            MappedAddress = DeviceExtension->FrameBuffer;
+        } else {
+            MappedAddress = NULL;
+            __try {
+                MappedAddress = MmMapLockedPagesSpecifyCache(
+                    DeviceExtension->FrameBufferMdl,
+                    UserMode,
+                    MmCached,
+                    VideoMemory->RequestedVirtualAddress,
+                    FALSE,
+                    NormalPagePriority);
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER) {
+                MappedAddress = NULL;
+            }
 
-        Status = VideoPortMapMemory(
-            HwDeviceExtension,
-            DeviceExtension->FrameBufferPhysicalAddress,
-            &Length,
-            &InIoSpace,
-            &VideoMemoryInformation->VideoRamBase);
-        if (Status != DM_NO_ERROR) {
-            break;
+            if (MappedAddress == NULL) {
+                Status = DM_ERROR_NOT_ENOUGH_MEMORY;
+                break;
+            }
         }
 
-        if (VideoMemoryInformation->VideoRamBase == NULL ||
+        if (MappedAddress == NULL ||
             Length < g_Modes[DeviceExtension->CurrentMode].Stride *
                 g_Modes[DeviceExtension->CurrentMode].Height ||
             Length > DM_FRAMEBUFFER_SIZE) {
-            if (VideoMemoryInformation->VideoRamBase != NULL) {
-                VideoPortUnmapMemory(
-                    HwDeviceExtension,
-                    VideoMemoryInformation->VideoRamBase,
-                    0);
+            if (MappedAddress != NULL &&
+                MappedAddress != DeviceExtension->FrameBuffer) {
+                MmUnmapLockedPages(
+                    MappedAddress,
+                    DeviceExtension->FrameBufferMdl);
             }
             Status = DM_ERROR_INVALID_PARAMETER;
             break;
         }
 
+        VideoMemoryInformation->VideoRamBase = MappedAddress;
         VideoMemoryInformation->VideoRamLength = Length;
         VideoMemoryInformation->FrameBufferBase =
             VideoMemoryInformation->VideoRamBase;
@@ -378,10 +403,17 @@ DmStartIo(
         }
 
         VideoMemory = (PVIDEO_MEMORY)RequestPacket->InputBuffer;
-        Status = VideoPortUnmapMemory(
-            HwDeviceExtension,
-            VideoMemory->RequestedVirtualAddress,
-            0);
+        if (VideoMemory->RequestedVirtualAddress == NULL) {
+            Status = DM_ERROR_INVALID_PARAMETER;
+        } else if (VideoMemory->RequestedVirtualAddress ==
+            DeviceExtension->FrameBuffer) {
+            Status = DM_NO_ERROR;
+        } else {
+            MmUnmapLockedPages(
+                VideoMemory->RequestedVirtualAddress,
+                DeviceExtension->FrameBufferMdl);
+            Status = DM_NO_ERROR;
+        }
         break;
 
     case IOCTL_VIDEO_RESET_DEVICE:
