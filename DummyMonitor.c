@@ -1,12 +1,11 @@
 /*
  * DummyMonitor: a resource-free XPDM video miniport for Windows 7 x64.
  *
- * The framebuffer is backed by physically contiguous, noncached system RAM.
+ * The framebuffer is backed by physically contiguous, cached system RAM.
  * The adapter has no I/O ports, PCI configuration, or hardware resources.
  */
 
 #include <miniport.h>
-#include <ntddk.h>
 #include <ntddvdeo.h>
 #include <video.h>
 #include <devioctl.h>
@@ -35,7 +34,7 @@ typedef struct _DM_MODE {
 
 typedef struct _DM_DEVICE_EXTENSION {
     PVOID FrameBuffer;
-    PMDL FrameBufferMdl;
+    PVOID FrameBufferMdl;
     PHYSICAL_ADDRESS FrameBufferPhysicalAddress;
     ULONG CurrentMode;
 } DM_DEVICE_EXTENSION, *PDM_DEVICE_EXTENSION;
@@ -182,18 +181,15 @@ DmFindAdapter(
     }
 
     DeviceExtension->FrameBufferMdl =
-        IoAllocateMdl(DeviceExtension->FrameBuffer,
-                      DM_FRAMEBUFFER_SIZE,
-                      FALSE,
-                      FALSE,
-                      NULL);
+        DmCreateFrameBufferMdl(
+            DeviceExtension->FrameBuffer,
+            DM_FRAMEBUFFER_SIZE);
     if (DeviceExtension->FrameBufferMdl == NULL) {
-        MmFreeContiguousMemory(DeviceExtension->FrameBuffer);
+        DmFreeFrameBuffer(DeviceExtension->FrameBuffer);
         DeviceExtension->FrameBuffer = NULL;
         return DM_ERROR_NOT_ENOUGH_MEMORY;
     }
 
-    MmBuildMdlForNonPagedPool(DeviceExtension->FrameBufferMdl);
     VideoPortZeroMemory(DeviceExtension->FrameBuffer, DM_FRAMEBUFFER_SIZE);
     DeviceExtension->FrameBufferPhysicalAddress.QuadPart = PhysicalAddress;
 
@@ -351,19 +347,9 @@ DmStartIo(
         if (VideoMemory->RequestedVirtualAddress == NULL) {
             MappedAddress = DeviceExtension->FrameBuffer;
         } else {
-            MappedAddress = NULL;
-            __try {
-                MappedAddress = MmMapLockedPagesSpecifyCache(
-                    DeviceExtension->FrameBufferMdl,
-                    UserMode,
-                    MmCached,
-                    VideoMemory->RequestedVirtualAddress,
-                    FALSE,
-                    NormalPagePriority);
-            }
-            __except (EXCEPTION_EXECUTE_HANDLER) {
-                MappedAddress = NULL;
-            }
+            MappedAddress = DmMapFrameBuffer(
+                DeviceExtension->FrameBufferMdl,
+                VideoMemory->RequestedVirtualAddress);
 
             if (MappedAddress == NULL) {
                 Status = DM_ERROR_NOT_ENOUGH_MEMORY;
@@ -377,9 +363,9 @@ DmStartIo(
             Length > DM_FRAMEBUFFER_SIZE) {
             if (MappedAddress != NULL &&
                 MappedAddress != DeviceExtension->FrameBuffer) {
-                MmUnmapLockedPages(
-                    MappedAddress,
-                    DeviceExtension->FrameBufferMdl);
+                DmUnmapFrameBuffer(
+                    DeviceExtension->FrameBufferMdl,
+                    MappedAddress);
             }
             Status = DM_ERROR_INVALID_PARAMETER;
             break;
@@ -409,9 +395,9 @@ DmStartIo(
             DeviceExtension->FrameBuffer) {
             Status = DM_NO_ERROR;
         } else {
-            MmUnmapLockedPages(
-                VideoMemory->RequestedVirtualAddress,
-                DeviceExtension->FrameBufferMdl);
+            DmUnmapFrameBuffer(
+                DeviceExtension->FrameBufferMdl,
+                VideoMemory->RequestedVirtualAddress);
             Status = DM_NO_ERROR;
         }
         break;
