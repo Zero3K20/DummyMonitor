@@ -14,13 +14,13 @@ PnpLockdown=1
 [DummyMonitorModels.NTamd64.10.0...22000]
 %DeviceDescription%=DummyMonitor_Install,ROOT\DUMMYDISPLAY
 
-[DummyMonitor_Install]
+[DummyMonitor_Install.NT]
 Include=WUDFRD.inf
 Needs=WUDFRD.NT
 CopyFiles=DummyMonitor.DriverCopy
 FeatureScore=0xF8
 
-[DummyMonitor_Install.HW]
+[DummyMonitor_Install.NT.HW]
 Include=WUDFRD.inf
 Needs=WUDFRD.NT.HW
 AddReg=DummyMonitor.HardwareSettings
@@ -29,16 +29,16 @@ AddReg=DummyMonitor.HardwareSettings
 HKR,,UpperFilters,0x00010000,IndirectKmd
 HKR,WUDF,DeviceGroupId,0x00000000,DummyMonitorGroup
 
-[DummyMonitor_Install.Services]
+[DummyMonitor_Install.NT.Services]
 Include=WUDFRD.inf
 Needs=WUDFRD.NT.Services
 
-[DummyMonitor_Install.Wdf]
-UmdfService=DummyMonitor,DummyMonitor_Install
+[DummyMonitor_Install.NT.Wdf]
+UmdfService=DummyMonitor,DummyMonitor.Service
 UmdfServiceOrder=DummyMonitor
 UmdfKernelModeClientPolicy=AllowKernelModeClients
 
-[DummyMonitor_Install]
+[DummyMonitor.Service]
 UmdfLibraryVersion=$UMDFVERSION$
 ServiceBinary=%12%\UMDF\DummyMonitor.dll
 UmdfExtensions=IddCx0104

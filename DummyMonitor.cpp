@@ -4,7 +4,7 @@
 #include <iddcx.h>
 #include <d3d11_2.h>
 #include <dxgi1_5.h>
-#include <wrl/client.h>
+#include <wrl.h>
 
 #include <new>
 
@@ -40,7 +40,7 @@ const BYTE kEdid[128] = {
     'D', 'u', 'm', 'm', 'y', 'M', 'o', 'n',
     'i', 't', 'o', 'r', 0x0A, 0x00, 0x00, 0x00,
     0xFF, 0x00, 'D', 'U', 'M', 'M', 'Y', '0',
-    '0', '0', '1', 0x0A, 0x00, 0x00, 0x00, 0x04
+    '0', '0', '1', 0x0A, 0x00, 0x00, 0x00, 0x00, 0x04
 };
 
 struct DeviceContext {
@@ -70,6 +70,11 @@ public:
         if (m_swapChain != nullptr) {
             WdfObjectDelete(m_swapChain);
         }
+    }
+
+    bool IsValid() const
+    {
+        return m_terminateEvent.Get() != nullptr && m_thread.Get() != nullptr;
     }
 
 private:
@@ -469,6 +474,11 @@ NTSTATUS EvtAssignSwapChain(
     if (context->Processor == nullptr) {
         WdfObjectDelete(input->hSwapChain);
         return STATUS_NO_MEMORY;
+    }
+    if (!context->Processor->IsValid()) {
+        delete context->Processor;
+        context->Processor = nullptr;
+        return STATUS_UNSUCCESSFUL;
     }
     return STATUS_SUCCESS;
 }
