@@ -86,6 +86,13 @@ private:
 
     void Run()
     {
+        RunCore();
+        WdfObjectDelete(m_swapChain);
+        m_swapChain = nullptr;
+    }
+
+    void RunCore()
+    {
         Microsoft::WRL::ComPtr<IDXGIFactory5> factory;
         HRESULT hr = CreateDXGIFactory2(0, IID_PPV_ARGS(&factory));
         if (FAILED(hr)) {
