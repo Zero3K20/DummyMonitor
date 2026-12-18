@@ -41,7 +41,7 @@ UmdfKernelModeClientPolicy=AllowKernelModeClients
 [DummyMonitor.Service]
 UmdfLibraryVersion=$UMDFVERSION$
 ServiceBinary=%12%\UMDF\DummyMonitor.dll
-UmdfExtensions=IddCx0104
+UmdfExtensions=IddCx0102
 
 [DestinationDirs]
 DummyMonitor.DriverCopy=12,UMDF

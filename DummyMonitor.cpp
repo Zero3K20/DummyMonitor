@@ -6,6 +6,7 @@
 #include <dxgi1_5.h>
 #include <wrl.h>
 
+#include <cstring>
 #include <new>
 
 namespace {
