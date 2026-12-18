@@ -15,7 +15,7 @@ DmAllocateFrameBuffer(unsigned long Size, unsigned __int64 *PhysicalAddress)
     BoundaryAddress.QuadPart = 0;
 
     Buffer = MmAllocateContiguousMemorySpecifyCache(
-        Size, LowestAddress, HighestAddress, BoundaryAddress, MmWriteCombined);
+        Size, LowestAddress, HighestAddress, BoundaryAddress, MmNonCached);
     if (Buffer != NULL) {
         *PhysicalAddress = MmGetPhysicalAddress(Buffer).QuadPart;
     }

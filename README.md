@@ -9,11 +9,9 @@ and offers two fixed 32-bit, 60 Hz modes:
 | 1920 × 1080 | 7680 bytes | 8,294,400 bytes |
 | 1280 × 720 | 5120 bytes | 3,686,400 bytes |
 
-The framebuffer is a physically contiguous, write-combined allocation of guest
-system RAM and is mapped using `VideoPortMapMemory` with write-combining
-enabled. This improves bulk framebuffer writes while keeping the allocation
-and display mappings consistent. No Bochs `0x1CE/0x1CF` registers, PCI IDs,
-bus resources, or physical display hardware are used.
+The framebuffer is a physically contiguous, noncached allocation of guest
+system RAM and is mapped using `VideoPortMapMemory`. No Bochs `0x1CE/0x1CF`
+registers, PCI IDs, bus resources, or physical display hardware are used.
 The EDID advertises 1920 × 1080 as the preferred timing and 1280 × 720 as an
 alternate timing. The built-in Windows `framebuf.dll` is selected as the
 XPDM display driver.

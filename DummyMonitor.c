@@ -1,7 +1,7 @@
 /*
  * DummyMonitor: a resource-free XPDM video miniport for Windows 7 x64.
  *
- * The framebuffer is backed by physically contiguous, write-combined RAM.
+ * The framebuffer is backed by physically contiguous, noncached system RAM.
  * The adapter has no I/O ports, PCI configuration, or hardware resources.
  */
 
@@ -333,7 +333,7 @@ DmStartIo(
         VideoMemoryInformation =
             (PVIDEO_MEMORY_INFORMATION)RequestPacket->OutputBuffer;
         Length = DM_FRAMEBUFFER_SIZE;
-        InIoSpace = VIDEO_MEMORY_SPACE_MEMORY | VIDEO_MEMORY_SPACE_P6CACHE;
+        InIoSpace = 0;
         VideoMemoryInformation->VideoRamBase =
             VideoMemory->RequestedVirtualAddress;
 
