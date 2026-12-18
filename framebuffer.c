@@ -3,7 +3,7 @@
 #include "framebuffer.h"
 
 void *
-DmAllocateFrameBuffer(unsigned long Size)
+DmAllocateFrameBuffer(unsigned long Size, unsigned __int64 *PhysicalAddress)
 {
     PHYSICAL_ADDRESS LowestAddress;
     PHYSICAL_ADDRESS HighestAddress;
@@ -15,6 +15,10 @@ DmAllocateFrameBuffer(unsigned long Size)
     BoundaryAddress.QuadPart = 0;
 
     Buffer = MmAllocateContiguousMemorySpecifyCache(
-        Size, LowestAddress, HighestAddress, BoundaryAddress, MmCached);
+        Size, LowestAddress, HighestAddress, BoundaryAddress, MmNonCached);
+    if (Buffer != NULL) {
+        *PhysicalAddress = MmGetPhysicalAddress(Buffer).QuadPart;
+    }
+
     return Buffer;
 }

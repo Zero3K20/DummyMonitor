@@ -34,6 +34,7 @@ typedef struct _DM_MODE {
 
 typedef struct _DM_DEVICE_EXTENSION {
     PVOID FrameBuffer;
+    PHYSICAL_ADDRESS FrameBufferPhysicalAddress;
     ULONG CurrentMode;
 } DM_DEVICE_EXTENSION, *PDM_DEVICE_EXTENSION;
 
@@ -155,6 +156,7 @@ DmFindAdapter(
     )
 {
     PDM_DEVICE_EXTENSION DeviceExtension;
+    unsigned __int64 PhysicalAddress;
 
     UNREFERENCED_PARAMETER(HwContext);
     UNREFERENCED_PARAMETER(ArgumentString);
@@ -171,13 +173,14 @@ DmFindAdapter(
     }
 
     DeviceExtension->FrameBuffer =
-        DmAllocateFrameBuffer(DM_FRAMEBUFFER_SIZE);
+        DmAllocateFrameBuffer(DM_FRAMEBUFFER_SIZE, &PhysicalAddress);
 
     if (DeviceExtension->FrameBuffer == NULL) {
         return DM_ERROR_NOT_ENOUGH_MEMORY;
     }
 
     VideoPortZeroMemory(DeviceExtension->FrameBuffer, DM_FRAMEBUFFER_SIZE);
+    DeviceExtension->FrameBufferPhysicalAddress.QuadPart = PhysicalAddress;
 
     return DM_NO_ERROR;
 }
@@ -234,6 +237,7 @@ DmStartIo(
     ULONG Information;
     ULONG Index;
     ULONG Length;
+    ULONG InIoSpace;
     VP_STATUS Status;
 
     if (RequestPacket == NULL || RequestPacket->StatusBlock == NULL) {
@@ -328,21 +332,41 @@ DmStartIo(
         VideoMemory = (PVIDEO_MEMORY)RequestPacket->InputBuffer;
         VideoMemoryInformation =
             (PVIDEO_MEMORY_INFORMATION)RequestPacket->OutputBuffer;
-        if (VideoMemory->RequestedVirtualAddress != NULL &&
-            VideoMemory->RequestedVirtualAddress !=
-                DeviceExtension->FrameBuffer) {
+        Length = DM_FRAMEBUFFER_SIZE;
+        InIoSpace = 0;
+        VideoMemoryInformation->VideoRamBase =
+            VideoMemory->RequestedVirtualAddress;
+
+        Status = VideoPortMapMemory(
+            HwDeviceExtension,
+            DeviceExtension->FrameBufferPhysicalAddress,
+            &Length,
+            &InIoSpace,
+            &VideoMemoryInformation->VideoRamBase);
+        if (Status != DM_NO_ERROR) {
+            break;
+        }
+
+        if (VideoMemoryInformation->VideoRamBase == NULL ||
+            Length < g_Modes[DeviceExtension->CurrentMode].Stride *
+                g_Modes[DeviceExtension->CurrentMode].Height ||
+            Length > DM_FRAMEBUFFER_SIZE) {
+            if (VideoMemoryInformation->VideoRamBase != NULL) {
+                VideoPortUnmapMemory(
+                    HwDeviceExtension,
+                    VideoMemoryInformation->VideoRamBase,
+                    0);
+            }
             Status = DM_ERROR_INVALID_PARAMETER;
             break;
         }
 
-        Length = g_Modes[DeviceExtension->CurrentMode].Stride *
-            g_Modes[DeviceExtension->CurrentMode].Height;
-        VideoMemoryInformation->VideoRamBase = DeviceExtension->FrameBuffer;
         VideoMemoryInformation->VideoRamLength = Length;
         VideoMemoryInformation->FrameBufferBase =
-            DeviceExtension->FrameBuffer;
-        VideoMemoryInformation->FrameBufferLength = Length;
-        Status = DM_NO_ERROR;
+            VideoMemoryInformation->VideoRamBase;
+        VideoMemoryInformation->FrameBufferLength =
+            g_Modes[DeviceExtension->CurrentMode].Stride *
+            g_Modes[DeviceExtension->CurrentMode].Height;
         Information = sizeof(VIDEO_MEMORY_INFORMATION);
         break;
 
@@ -354,12 +378,10 @@ DmStartIo(
         }
 
         VideoMemory = (PVIDEO_MEMORY)RequestPacket->InputBuffer;
-        if (VideoMemory->RequestedVirtualAddress ==
-            DeviceExtension->FrameBuffer) {
-            Status = DM_NO_ERROR;
-        } else {
-            Status = DM_ERROR_INVALID_PARAMETER;
-        }
+        Status = VideoPortUnmapMemory(
+            HwDeviceExtension,
+            VideoMemory->RequestedVirtualAddress,
+            0);
         break;
 
     case IOCTL_VIDEO_RESET_DEVICE:
